@@ -397,6 +397,9 @@ final class SettingsVM: ObservableObject {
     @Published var sources: [SourceInfo] = []
     @Published var showAddYaml = false
     @Published var showWizard = false
+    @Published var aria2Port = ""
+    @Published var aria2Secret = ""
+    @Published var aria2Dir = ""
     @Published var aiProvider = "api"
     @Published var aiBaseUrl = "https://api.openai.com/v1"
     @Published var aiModel = "gpt-4o-mini"
@@ -484,25 +487,40 @@ struct SettingsSheet: View {
                         Text("「AI 添加源」向导将调用此 API 分析站点并生成适配器。Key 仅保存在本机。")
                             .font(.caption2).foregroundColor(.secondary)
                     }
-                    Section("Rayburst") {
+                    Section("Rayburst / aria2") {
                         HStack {
                             Text("状态")
                             Spacer()
-                            Text(vm.rb?.running == true ? "运行中" : "未运行")
+                            Text(vm.rb?.running == true ? "已连接" : "未连接")
                                 .foregroundColor(vm.rb?.running == true ? .green : .secondary)
                         }
-                        if let conf = vm.rb?.conf {
-                            HStack {
-                                Text("RPC 端口")
-                                Spacer()
-                                Text("\(conf.port)").monospaced().foregroundColor(.secondary)
-                            }
-                            HStack {
-                                Text("下载目录")
-                                Spacer()
-                                Text(conf.dir ?? "").font(.caption).foregroundColor(.secondary)
+                        TextField("RPC 端口 (留空自动读取)", text: Binding(
+                            get: { vm.aria2Port },
+                            set: { v in
+                                vm.aria2Port = v
+                                Task { await saveSetting("aria2_port", v) }
+                            }))
+                        SecureField("RPC 密钥 (留空自动读取)", text: Binding(
+                            get: { vm.aria2Secret },
+                            set: { v in
+                                vm.aria2Secret = v
+                                Task { await saveSetting("aria2_secret", v) }
+                            }))
+                        TextField("下载目录 (留空自动读取)", text: Binding(
+                            get: { vm.aria2Dir },
+                            set: { v in
+                                vm.aria2Dir = v
+                                Task { await saveSetting("aria2_dir", v) }
+                            }))
+                        Button("清除手动配置 (恢复自动读取)") {
+                            vm.aria2Port = ""; vm.aria2Secret = ""; vm.aria2Dir = ""
+                            Task {
+                                await saveSetting("aria2_port", "")
+                                await saveSetting("aria2_secret", "")
+                                await saveSetting("aria2_dir", "")
                             }
                         }
+                        .font(.caption)
                     }
                     Section("其他") {
                         Button("导出下载记录 JSON") { Task { await export() } }
@@ -561,8 +579,17 @@ struct SettingsSheet: View {
         if let r: LS = try? await API.shared.request("/api/launchd/status") {
             vm.dailyInstalled = r.installed
         }
-        if let r: RayburstStatus = try? await API.shared.request("/api/rayburst") {
-            vm.rb = r
+        struct RBW: Codable {
+            struct Conf: Codable { let port: Int; let dir: String? }
+            let conf: Conf?
+            let overrides: Overrides?
+            struct Overrides: Codable { let aria2Port: String?; let aria2Secret: String?; let aria2Dir: String? }
+        }
+        if let r: RBW = try? await API.shared.request("/api/rayburst") {
+            vm.rb = RayburstStatus(conf: r.conf.map { .init(port: $0.port, dir: $0.dir) }, running: true)
+            vm.aria2Port = r.overrides?.aria2Port ?? ""
+            vm.aria2Secret = r.overrides?.aria2Secret ?? ""
+            vm.aria2Dir = r.overrides?.aria2Dir ?? ""
         }
         await loadSources()
         vm.loaded = true

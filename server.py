@@ -363,7 +363,9 @@ def handle_api(path: str, qs: dict, body: dict) -> tuple[int, dict]:
 
     if path == "/api/rayburst":
         conf = rayburst.read_conf()
-        return 200, {"conf": conf, "running": rayburst.is_running() if conf else False}
+        overrides = {k: db.get_setting(k, "") for k in ("aria2_port", "aria2_secret", "aria2_dir")}
+        return 200, {"conf": conf, "overrides": overrides,
+                     "running": rayburst.is_running() if conf else False}
 
     if path == "/api/rayburst/tasks":
         return 200, {"tasks": rayburst.task_status()}

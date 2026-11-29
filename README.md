@@ -34,7 +34,11 @@ Blip 是一个原生 macOS 菜单栏应用：它按你定义的**更新源**（�
 
 ## 界面
 
-深色卡片式设计 (Linear/Raycast 风)。界面截图后续补充; 效果草图见 `assets/style_previews/`。
+深色卡片式设计 (Linear/Raycast 风)。
+
+| 追踪列表 | 搜索下载 |
+|---|---|
+| ![watch](docs/screenshots/watch.png) | ![search](docs/screenshots/search.png) |
 
 ## 系统要求
 

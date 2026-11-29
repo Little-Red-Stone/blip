@@ -21,7 +21,11 @@ CONF_PATH = Path.home() / "Library" / "Application Support" / \
 
 
 def read_conf() -> dict | None:
-    """解析 aria2.conf，返回 {port, secret, dir}；找不到返回 None。"""
+    """解析 aria2.conf, 并应用 Blip 设置里的用户覆盖项。
+
+    覆盖项 (设置 → aria2): aria2_port / aria2_secret / aria2_dir,
+    留空则使用 Rayburst conf 里的自动探测值。
+    """
     if not CONF_PATH.exists():
         return None
     kv = {}
@@ -36,11 +40,26 @@ def read_conf() -> dict | None:
         return None
     if "rpc-listen-port" not in kv:
         return None
-    return {
+    conf = {
         "port": int(kv["rpc-listen-port"]),
         "secret": kv.get("rpc-secret", ""),
         "dir": kv.get("dir") or str(Path.home() / "Downloads"),
     }
+    # 用户手动覆盖
+    try:
+        from . import db
+        if db.get_setting("aria2_port", "").strip():
+            try:
+                conf["port"] = int(db.get_setting("aria2_port").strip())
+            except ValueError:
+                pass
+        if db.get_setting("aria2_secret", "").strip():
+            conf["secret"] = db.get_setting("aria2_secret").strip()
+        if db.get_setting("aria2_dir", "").strip():
+            conf["dir"] = db.get_setting("aria2_dir").strip()
+    except Exception:
+        pass
+    return conf
 
 
 def _rpc(conf: dict, method: str, params: list) -> dict:
