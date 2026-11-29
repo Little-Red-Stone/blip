@@ -41,6 +41,12 @@ class _SiteMap:
     def __contains__(self, site_id):
         return site_id in _sources()
 
+    def __getitem__(self, site_id):
+        s = _sources().get(site_id)
+        if s is None:
+            raise SourceError(f"未知站点: {site_id}")
+        return s
+
     def __iter__(self):
         return iter(_sources())
 
