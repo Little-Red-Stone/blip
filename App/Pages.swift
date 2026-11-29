@@ -94,7 +94,7 @@ struct AppsCard: View {
                         } else {
                             Button("＋ 追踪", action: onAdd)
                                 .buttonStyle(.borderedProminent).controlSize(.small)
-                                .help("绑定到资源站条目, 开始追踪更新")
+                                .help("绑定到更新源条目, 开始追踪更新")
                         }
                         Button(action: onReveal) { Image(systemName: "folder") }
                             .help("在 Finder 中显示")
@@ -301,7 +301,7 @@ struct SearchView: View {
         VStack(spacing: 0) {
             // 搜索条
             HStack(spacing: 10) {
-                TextField("同时搜索 \(state.sites.count) 个资源站…", text: $vm.query)
+                TextField("同时搜索 \(state.sites.count) 个更新源…", text: $vm.query)
                     .textFieldStyle(.roundedBorder)
                     .frame(maxWidth: 420)
                     .onSubmit { go() }

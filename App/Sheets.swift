@@ -25,7 +25,7 @@ struct BindSheet: View {
                     .buttonStyle(.plain).foregroundColor(.secondary)
             }
             HStack {
-                TextField("在资源站搜索…", text: $vm.query)
+                TextField("在更新源搜索…", text: $vm.query)
                     .textFieldStyle(.roundedBorder)
                     .onSubmit(go)
                 Button("搜索") { go() }.disabled(vm.searching)
@@ -397,6 +397,10 @@ final class SettingsVM: ObservableObject {
     @Published var sources: [SourceInfo] = []
     @Published var showAddYaml = false
     @Published var showWizard = false
+    @Published var aiProvider = "api"
+    @Published var aiBaseUrl = "https://api.openai.com/v1"
+    @Published var aiModel = "gpt-4o-mini"
+    @Published var aiKey = ""
 }
 
 struct SettingsSheet: View {
@@ -442,27 +446,44 @@ struct SettingsSheet: View {
                             .frame(width: 110)
                         }
                     }
-                    Section("资源站") {
-                        ForEach(state.sites) { s in
-                            Toggle(isOn: Binding(
-                                get: { state.enabledSites.contains(s.id) },
-                                set: { on in
-                                    if on { state.enabledSites.append(s.id) }
-                                    else { state.enabledSites.removeAll { $0 == s.id } }
-                                    Task { await saveEnabled() }
-                                })) {
-                                HStack(spacing: 6) {
-                                    Circle().fill(Color(hex: s.color)).frame(width: 8, height: 8)
-                                    Text(s.name)
-                                }
-                            }
-                        }
-                    }
                     Section("更新源 (sources/)") {
                         SourcesSection(sources: $vm.sources,
                                        showAddYaml: $vm.showAddYaml,
                                        showWizard: $vm.showWizard,
                                        onDelete: { sid in Task { await deleteSource(sid) } })
+                    }
+                    Section("AI 向导") {
+                        Picker("服务", selection: Binding(
+                            get: { vm.aiProvider },
+                            set: { p in
+                                vm.aiProvider = p
+                                Task { await saveSetting("ai_provider", p) }
+                            })) {
+                            Text("OpenAI 兼容 API").tag("api")
+                            Text("opencode CLI").tag("opencode")
+                        }
+                        if vm.aiProvider == "api" {
+                            TextField("API 地址 (如 https://api.openai.com/v1)", text: Binding(
+                                get: { vm.aiBaseUrl },
+                                set: { v in
+                                    vm.aiBaseUrl = v
+                                    Task { await saveSetting("ai_base_url", v) }
+                                }))
+                            TextField("模型 (如 gpt-4o-mini)", text: Binding(
+                                get: { vm.aiModel },
+                                set: { v in
+                                    vm.aiModel = v
+                                    Task { await saveSetting("ai_model", v) }
+                                }))
+                            SecureField("API Key", text: Binding(
+                                get: { vm.aiKey },
+                                set: { v in
+                                    vm.aiKey = v
+                                    Task { await saveSetting("ai_key", v) }
+                                }))
+                        }
+                        Text("「AI 添加源」向导将调用此 API 分析站点并生成适配器。Key 仅保存在本机。")
+                            .font(.caption2).foregroundColor(.secondary)
                     }
                     Section("Rayburst") {
                         HStack {
@@ -530,6 +551,10 @@ struct SettingsSheet: View {
             state.settings = sw.settings
             vm.hour = Int(sw.settings.checkHour) ?? 10
             vm.notify = sw.settings.notify == "1"
+            vm.aiProvider = (sw.settings.aiProvider?.isEmpty == false) ? sw.settings.aiProvider! : "api"
+            vm.aiBaseUrl = sw.settings.aiBaseUrl ?? "https://api.openai.com/v1"
+            vm.aiModel = sw.settings.aiModel ?? "gpt-4o-mini"
+            vm.aiKey = sw.settings.aiKey ?? ""
         }
         if let r: LS = try? await API.shared.request("/api/launchd/menubar/status") {
             vm.residentInstalled = r.installed

@@ -68,6 +68,10 @@ def _api_source_wizard(body: dict) -> tuple[int, dict]:
     query = (body.get("query") or "test").strip()
     if not url:
         return 400, {"error": "缺少站点 URL"}
+
+    settings = db.get_settings()
+    provider = settings.get("ai_provider", "api")
+
     try:
         r = rq.get(url, headers={"User-Agent": "Mozilla/5.0 (Macintosh) Chrome/124.0"},
                    timeout=20)
@@ -86,16 +90,44 @@ def _api_source_wizard(body: dict) -> tuple[int, dict]:
         "注意: 1) 若给定 URL 已是搜索结果页, search.url 直接用该 URL; "
         "2) fields 用页面上真实存在的 class/结构; 3) 只输出一个 yaml 代码块。"
     )
-    try:
-        proc = subprocess.run(["opencode", "run", prompt], capture_output=True,
-                              text=True, timeout=600)
-        out = proc.stdout or ""
-    except Exception as e:
-        return 500, {"error": f"opencode 调用失败: {e}"}
-    m = re.search(r"```(?:yaml)?\s*(.*?)```", out, re.S)
-    yaml_text = (m.group(1) if m else out).strip()
+
+    ai_error = ""
+    if provider == "opencode":
+        try:
+            proc = subprocess.run(["opencode", "run", prompt], capture_output=True,
+                                  text=True, timeout=600)
+            ai_out = proc.stdout or ""
+            ai_error = (proc.stderr or "")[:200]
+        except Exception as e:
+            return 500, {"error": f"opencode 调用失败: {e}"}
+    else:
+        base = settings.get("ai_base_url", "").rstrip("/")
+        model = settings.get("ai_model", "")
+        key = settings.get("ai_key", "")
+        if not base or not key:
+            return 400, {"error": "请先在设置 → AI 向导 里填写 API 地址和密钥"}
+        try:
+            resp = rq.post(f"{base}/chat/completions", timeout=300, headers={
+                "Authorization": f"Bearer {key}", "Content-Type": "application/json"},
+                json={"model": model, "temperature": 0.2,
+                      "messages": [{"role": "user", "content": prompt}]})
+            resp.raise_for_status()
+            ai_out = resp.json()["choices"][0]["message"]["content"] or ""
+        except Exception as e:
+            detail = ""
+            if hasattr(e, "response") and e.response is not None:
+                try:
+                    detail = e.response.json().get("error", {}).get("message", "")
+                except Exception:
+                    detail = e.response.text[:200]
+            return 500, {"error": f"AI 调用失败: {e}{(' — ' + detail) if detail else ''}"}
+
+    m = re.search(r"```(?:yaml)?\s*(.*?)```", ai_out, re.S)
+    yaml_text = (m.group(1) if m else ai_out).strip()
     if "id:" not in yaml_text:
-        return 500, {"error": "AI 未返回有效 YAML: " + out[:200]}
+        hint = f" AI 输出: {ai_out[:150]}" if ai_out else (f" {ai_error}" if ai_error else "")
+        return 500, {"error": "AI 未返回有效 YAML." + hint}
+
     # 试搜验证
     test = {"ok": False, "count": 0, "error": ""}
     try:

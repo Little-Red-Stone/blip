@@ -113,6 +113,10 @@ struct SettingsData: Codable {
     let notify: String
     let enabledSites: String
     let launchdInstalled: String
+    let aiProvider: String?
+    let aiBaseUrl: String?
+    let aiModel: String?
+    let aiKey: String?
 
     var enabledSiteIds: [String] {
         guard let data = enabledSites.data(using: .utf8),

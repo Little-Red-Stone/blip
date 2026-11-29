@@ -167,6 +167,10 @@ def list_downloads(limit: int = 200) -> list[dict]:
 DEFAULTS = {
     "check_hour": "10",
     "notify": "1",
+    "ai_provider": "api",            # api | opencode
+    "ai_base_url": "https://api.openai.com/v1",
+    "ai_model": "gpt-4o-mini",
+    "ai_key": "",
     "enabled_sites": json.dumps(["appstorrent", "digit77", "macbed", "macked"]),
     "launchd_installed": "0",
 }
