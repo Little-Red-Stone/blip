@@ -1,0 +1,40 @@
+# 声明式更新源适配器示例 — 一个假想的软件版本索引站
+# 完整字段说明见 docs/adapter-format.md
+id: example
+name: Example Index
+color: "#4f8cff"
+type: html
+search:
+  url: "https://updates.example.com/search?q={query}"
+  item_selector: "div.app-card"
+  fields:
+    name:
+      selector: "h3.app-title a"
+      attr: text
+    url:
+      selector: "h3.app-title a"
+      attr: href
+      absolute: true
+    version:
+      selector: "span.app-version"
+      attr: text
+    icon:
+      selector: "img.app-icon"
+      attr: src
+      absolute: true
+    date:
+      selector: "time"
+      attr: datetime
+detail:
+  kv:
+    block_selector: "div.meta-block"
+    key_selector: "span.meta-key"
+    value_selector: "span.meta-value"
+    key_map:
+      "Latest": version
+      "Builder": cracker
+  downloads:
+    selector: "a.download-link"
+    url_regex: "\\.(dmg|zip|pkg)([?#]|$)"
+    name_from_url: true
+    limit: 20

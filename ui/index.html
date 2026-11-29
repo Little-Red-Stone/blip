@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>CrackWatcher</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="/ui/app_icon.png">
+<link rel="stylesheet" href="/ui/style.css">
+</head>
+<body>
+<div id="app">
+  <aside class="sidebar">
+    <div class="logo">
+      <img class="logo-img" src="/ui/app_icon.png" alt="CrackWatcher">
+      <span class="logo-text">CrackWatcher</span>
+    </div>
+    <nav id="nav">
+      <a href="#apps" data-page="apps"><span class="ic">📦</span>已装应用</a>
+      <a href="#watch" data-page="watch"><span class="ic">🎯</span>追踪列表</a>
+      <a href="#search" data-page="search"><span class="ic">🔍</span>搜索下载</a>
+      <a href="#history" data-page="history"><span class="ic">🗂️</span>下载记录</a>
+      <a href="#settings" data-page="settings"><span class="ic">⚙️</span>设置</a>
+    </nav>
+    <div class="sidebar-foot">
+      <button id="btn-check-all" class="btn primary block">
+        <span class="ic">🔄</span> 检查全部更新
+      </button>
+      <div id="rayburst-dot" class="rb-status"><span class="dot"></span><span id="rb-text">Rayburst…</span></div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <h1 id="page-title">已装应用</h1>
+      <div class="topbar-right">
+        <span id="updates-badge" class="updates-badge" hidden></span>
+      </div>
+    </header>
+    <section id="view" class="view"></section>
+  </main>
+</div>
+
+<div id="modal-root"></div>
+<div id="toast-root"></div>
+<script src="/ui/app.js"></script>
+</body>
+</html>
