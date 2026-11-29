@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import yaml
 import re
 import subprocess
 import threading
@@ -171,6 +172,7 @@ def handle_api(path: str, qs: dict, body: dict) -> tuple[int, dict]:
     if path == "/api/sites":
         settings_enabled = json.loads(db.get_setting("enabled_sites", "[]"))
         sites = [{"id": sid, "name": s.name, "color": s.color,
+                  "type": s.defn.get("type", "html"),
                   "enabled": (sid in settings_enabled) if settings_enabled else True}
                  for sid, s in scan_sources_cached().items()]
         return 200, {"sites": sites}
@@ -188,14 +190,19 @@ def handle_api(path: str, qs: dict, body: dict) -> tuple[int, dict]:
         if not sid:
             return 400, {"error": "缺少 id"}
         removed = False
+        err = ""
         for f in SOURCES_DIR.glob("*"):
             try:
                 d = yaml.safe_load(f.read_text(encoding="utf-8")) or {}
+                if not isinstance(d, dict):
+                    continue
                 if d.get("id") == sid:
                     f.unlink()
                     removed = True
-            except Exception:
-                pass
+            except Exception as e:
+                err = f"{f.name}: {e}"
+        if not removed and err:
+            return 500, {"error": f"删除失败 ({err})"}
         return 200, {"ok": removed}
 
     if path == "/api/sources/add":

@@ -6,6 +6,9 @@ struct Site: Codable, Identifiable, Hashable {
     let id: String
     let name: String
     let color: String
+    var enabled: Bool?
+    var type: String?
+    var searchUrl: String?
 }
 
 struct WatchItem: Codable, Identifiable {

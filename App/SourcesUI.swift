@@ -26,25 +26,35 @@ struct WizardTestResult: Codable {
 
 struct SourcesSection: View {
     @EnvironmentObject var state: AppState
-    @Binding var sources: [SourceInfo]
     @Binding var showAddYaml: Bool
     @Binding var showWizard: Bool
     var onDelete: (String) -> Void
 
     var body: some View {
-        Section("更新源 (sources/)") {
-            if sources.isEmpty {
+        Section("更新源") {
+            if state.sites.isEmpty {
                 Text("暂无更新源。添加适配器后即可搜索和追踪。")
                     .font(.caption).foregroundColor(.secondary)
             }
-            ForEach(sources) { s in
+            ForEach(state.sites) { s in
                 HStack(spacing: 8) {
-                    SiteTag(name: s.name, colorHex: s.color)
+                    Toggle(isOn: Binding(
+                        get: { state.enabledSites.contains(s.id) },
+                        set: { on in
+                            if on { state.enabledSites.append(s.id) }
+                            else { state.enabledSites.removeAll { $0 == s.id } }
+                            Task { await saveEnabled() }
+                        })) {
+                        HStack(spacing: 6) {
+                            Circle().fill(Color(hex: s.color)).frame(width: 8, height: 8)
+                            Text(s.name).fontWeight(.medium)
+                        }
+                    }
+                    .toggleStyle(.switch)
+                    .controlSize(.mini)
+                    Spacer()
                     Text(s.type ?? "html")
                         .font(.caption2).foregroundColor(.secondary)
-                        .padding(.horizontal, 5).padding(.vertical, 1)
-                        .background(Color.secondary.opacity(0.12), in: Capsule())
-                    Spacer()
                     Button {
                         onDelete(s.id)
                     } label: {
@@ -64,10 +74,16 @@ struct SourcesSection: View {
             } label: {
                 Label("AI 添加源…", systemImage: "sparkles")
             }
-            .help("调用 opencode 分析目标站点, 自动生成适配器")
+            .help("调用 AI 分析目标站点, 自动生成适配器")
             Text("适配器保存在本地 sources/ 目录, 不会包含在开源仓库中")
                 .font(.caption2).foregroundColor(.secondary)
         }
+    }
+
+    private func saveEnabled() async {
+        let json = (try? JSONEncoder().encode(state.enabledSites))
+            .flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
+        _ = try? await API.shared.request("/api/settings", body: ["enabled_sites": json]) as OKResponse
     }
 }
 

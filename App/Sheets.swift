@@ -446,9 +446,8 @@ struct SettingsSheet: View {
                             .frame(width: 110)
                         }
                     }
-                    Section("更新源 (sources/)") {
-                        SourcesSection(sources: $vm.sources,
-                                       showAddYaml: $vm.showAddYaml,
+                    Section("更新源") {
+                        SourcesSection(showAddYaml: $vm.showAddYaml,
                                        showWizard: $vm.showWizard,
                                        onDelete: { sid in Task { await deleteSource(sid) } })
                     }
