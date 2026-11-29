@@ -93,8 +93,19 @@ final class API {
     func ensureDaemon() async {
         if let p = readPortFile() { port = p }
         if await isAlive() { return }
-        spawnDaemon()
+        // 优先 launchd 原子重启 (daemon 由 launchd 托管, 避免 spawn 竞态)
+        let uid = Darwin.getuid()
+        _ = try? Process.runDetached([
+            "/bin/launchctl", "kickstart", "gui/\(uid)/dev.xzh.blip.daemon"
+        ])
         for _ in 0..<25 {
+            try? await Task.sleep(nanoseconds: 400_000_000)
+            if let p = readPortFile() { port = p }
+            if await isAlive() { return }
+        }
+        // 兜底: 直接拉起进程
+        spawnDaemon()
+        for _ in 0..<15 {
             try? await Task.sleep(nanoseconds: 400_000_000)
             if let p = readPortFile() { port = p }
             if await isAlive() { return }

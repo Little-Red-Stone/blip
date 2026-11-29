@@ -191,6 +191,7 @@ def handle_api(path: str, qs: dict, body: dict) -> tuple[int, dict]:
             return 400, {"error": "缺少 id"}
         removed = False
         err = ""
+        db.log(f"[delete] sid={sid!r} SOURCES_DIR={SOURCES_DIR}")
         for f in SOURCES_DIR.glob("*"):
             try:
                 d = yaml.safe_load(f.read_text(encoding="utf-8")) or {}
@@ -199,8 +200,10 @@ def handle_api(path: str, qs: dict, body: dict) -> tuple[int, dict]:
                 if d.get("id") == sid:
                     f.unlink()
                     removed = True
+                    db.log(f"[delete] 已删除 {f.name}")
             except Exception as e:
                 err = f"{f.name}: {e}"
+                db.log(f"[delete] 异常 {f.name}: {e}")
         if not removed and err:
             return 500, {"error": f"删除失败 ({err})"}
         return 200, {"ok": removed}
