@@ -17,12 +17,13 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from core import checker, db  # noqa: E402
+
 PREFERRED_PORT = 51775
 
 
 def run_daemon():
-    from core import db as _db
-    _db.init_db()
+    db.init_db()
     import server as srv_mod
     port_file = Path.home() / "Library" / "Application Support" / "Blip" / "server.port"
     try:
@@ -38,7 +39,7 @@ def run_daemon():
             srv, port = srv_mod.serve(0)
     port_file.parent.mkdir(parents=True, exist_ok=True)
     port_file.write_text(str(port))
-    _db.log(f"守护进程启动, 端口 {port}")
+    db.log(f"守护进程启动, 端口 {port}")
     print(f"Blip 守护进程: http://127.0.0.1:{port}")
     srv.serve_forever()
 
