@@ -1,9 +1,14 @@
-"""SQLite 持久层: 追踪列表 / 下载记录 / 设置 / 版本历史。"""
+"""SQLite 持久层: 追踪列表 / 下载记录 / 设置 / 版本历史。
+
+注意: `with sqlite3.connect()` 只管理事务, 不关闭连接 —— 必须显式 close(),
+否则每个请求泄漏 2 个文件描述符 (db + wal), 耗尽 FD 限额后整个服务瘫痪。
+"""
 from __future__ import annotations
 
 import json
 import sqlite3
 import time
+from contextlib import closing
 from pathlib import Path
 
 DATA_DIR = Path.home() / "Library" / "Application Support" / "Blip"
@@ -25,6 +30,9 @@ CREATE TABLE IF NOT EXISTS watchlist (
   status TEXT DEFAULT 'unbound',   -- unbound | ok | update | error | missing
   error TEXT DEFAULT '',
   notes TEXT DEFAULT '',
+  last_cracker TEXT DEFAULT '',
+  group_match TEXT DEFAULT '',     -- same | diff | ''(未知)
+  group_note TEXT DEFAULT '',
   created_at TEXT DEFAULT (datetime('now','localtime'))
 );
 CREATE TABLE IF NOT EXISTS downloads (
@@ -57,14 +65,14 @@ CREATE TABLE IF NOT EXISTS settings (
 
 def _conn() -> sqlite3.Connection:
     DATA_DIR.mkdir(parents=True, exist_ok=True)
-    c = sqlite3.connect(DB_PATH)
+    c = sqlite3.connect(DB_PATH, timeout=10)
     c.row_factory = sqlite3.Row
     c.execute("PRAGMA journal_mode=WAL")
     return c
 
 
 def init_db():
-    with _conn() as c:
+    with closing(_conn()) as c:
         c.executescript(_SCHEMA)
         _migrate(c)
 
@@ -82,7 +90,7 @@ def _migrate(c: sqlite3.Connection):
 # ---------- watchlist ----------
 
 def add_watch(app: dict, site_id: str, site_name: str, site_url: str, cracker: str) -> int:
-    with _conn() as c:
+    with closing(_conn()) as c, c:
         cur = c.execute(
             "INSERT INTO watchlist (app_name, app_path, bundle_id, installed_version,"
             " site_id, site_name, site_url, cracker, status)"
@@ -98,19 +106,19 @@ def add_watch(app: dict, site_id: str, site_name: str, site_url: str, cracker: s
 
 
 def remove_watch(wid: int):
-    with _conn() as c:
+    with closing(_conn()) as c, c:
         c.execute("DELETE FROM watchlist WHERE id=?", (wid,))
         c.execute("DELETE FROM vhistory WHERE watch_id=?", (wid,))
 
 
 def get_watch(wid: int) -> dict | None:
-    with _conn() as c:
+    with closing(_conn()) as c:
         r = c.execute("SELECT * FROM watchlist WHERE id=?", (wid,)).fetchone()
         return dict(r) if r else None
 
 
 def list_watch() -> list[dict]:
-    with _conn() as c:
+    with closing(_conn()) as c:
         return [dict(r) for r in c.execute(
             "SELECT * FROM watchlist ORDER BY"
             " CASE status WHEN 'update' THEN 0 WHEN 'error' THEN 1 ELSE 2 END,"
@@ -121,7 +129,7 @@ def update_watch(wid: int, **fields):
     if not fields:
         return
     keys = ",".join(f"{k}=?" for k in fields)
-    with _conn() as c:
+    with closing(_conn()) as c, c:
         c.execute(f"UPDATE watchlist SET {keys} WHERE id=?", (*fields.values(), wid))
 
 
@@ -129,7 +137,7 @@ def record_version_seen(wid: int, version: str, cracker: str = ""):
     """新版本出现时写入历史(去重)。"""
     if not version:
         return
-    with _conn() as c:
+    with closing(_conn()) as c, c:
         dup = c.execute("SELECT 1 FROM vhistory WHERE watch_id=? AND version=?",
                         (wid, version)).fetchone()
         if not dup:
@@ -138,7 +146,7 @@ def record_version_seen(wid: int, version: str, cracker: str = ""):
 
 
 def version_history(wid: int) -> list[dict]:
-    with _conn() as c:
+    with closing(_conn()) as c:
         return [dict(r) for r in c.execute(
             "SELECT * FROM vhistory WHERE watch_id=? ORDER BY id DESC", (wid,))]
 
@@ -149,7 +157,7 @@ def add_download(**kw) -> int:
     cols = ("watch_id", "app_name", "version", "site_id", "site_url",
             "cracker", "link", "kind", "status", "detail")
     vals = [kw.get(k, "") for k in cols]
-    with _conn() as c:
+    with closing(_conn()) as c, c:
         cur = c.execute(
             f"INSERT INTO downloads ({','.join(cols)}) VALUES ({','.join('?'*len(cols))})",
             vals)
@@ -157,7 +165,7 @@ def add_download(**kw) -> int:
 
 
 def list_downloads(limit: int = 200) -> list[dict]:
-    with _conn() as c:
+    with closing(_conn()) as c:
         return [dict(r) for r in c.execute(
             "SELECT * FROM downloads ORDER BY id DESC LIMIT ?", (limit,))]
 
@@ -167,17 +175,20 @@ def list_downloads(limit: int = 200) -> list[dict]:
 DEFAULTS = {
     "check_hour": "10",
     "notify": "1",
+    "enabled_sites": json.dumps([]),
+    "launchd_installed": "0",
     "ai_provider": "api",            # api | opencode
     "ai_base_url": "https://api.openai.com/v1",
     "ai_model": "gpt-4o-mini",
     "ai_key": "",
-    "enabled_sites": json.dumps(["appstorrent", "digit77", "macbed", "macked"]),
-    "launchd_installed": "0",
+    "aria2_port": "",
+    "aria2_secret": "",
+    "aria2_dir": "",
 }
 
 
 def get_setting(key: str, default: str = "") -> str:
-    with _conn() as c:
+    with closing(_conn()) as c:
         r = c.execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone()
     if r is not None:
         return r["value"]
@@ -185,14 +196,14 @@ def get_setting(key: str, default: str = "") -> str:
 
 
 def set_setting(key: str, value: str):
-    with _conn() as c:
+    with closing(_conn()) as c, c:
         c.execute("INSERT INTO settings (key,value) VALUES (?,?)"
                   " ON CONFLICT(key) DO UPDATE SET value=excluded.value", (key, value))
 
 
 def get_settings() -> dict:
     out = dict(DEFAULTS)
-    with _conn() as c:
+    with closing(_conn()) as c:
         for r in c.execute("SELECT key,value FROM settings"):
             out[r["key"]] = r["value"]
     return out
